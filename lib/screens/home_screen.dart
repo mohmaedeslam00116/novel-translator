@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/chapter.dart';
 import '../services/api.dart';
 import '../services/settings.dart';
-import '../services/zip_io.dart';
+import '../services/epub_io.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -138,7 +138,24 @@ class _HomeScreenState extends State<HomeScreen> {
     if (stopped) _snack('تم الإيقاف');
   }
 
-  Future<void> _export() async {
+  Future<void> _exportEpub() async {
+    final done = chapters.where((c) => c.translated.isNotEmpty).toList();
+    if (done.isEmpty) {
+      _snack('لا توجد ترجمات للتصدير');
+      return;
+    }
+    try {
+      final bytes = EpubService.build(done, title: fileName ?? 'Translated Novel');
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'حفظ EPUB',
+        fileName: 'translated.epub',
+        bytes: bytes,
+      );
+      if (path != null) _snack('تم الحفظ');
+    } catch (e) {
+      _snack('فشل التصدير: $e');
+    }
+  }
     final done = chapters.where((c) => c.translated.isNotEmpty).toList();
     if (done.isEmpty) {
       _snack('لا توجد ترجمات للتصدير');
@@ -355,6 +372,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: _export,
                   icon: const Icon(Icons.save_alt),
                   label: const Text('تصدير ZIP'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _exportEpub,
+                  icon: const Icon(Icons.menu_book),
+                  label: const Text('تصدير EPUB'),
                 ),
               ),
             ] else ...[
