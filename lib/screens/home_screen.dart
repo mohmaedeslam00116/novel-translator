@@ -207,6 +207,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _snack('فشل التصدير: $e');
     }
   }
+  Future<void> _export() async {
     final done = chapters.where((c) => c.translated.isNotEmpty).toList();
     if (done.isEmpty) {
       _snack('لا توجد ترجمات للتصدير');
