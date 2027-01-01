@@ -55,7 +55,7 @@ class ZipService {
       archive.addFile(ArchiveFile(name, text.length, utf8.encode(text)));
     }
     final encoded = ZipEncoder().encode(archive);
-    return Uint8List.fromList(encoded);
+    return Uint8List.fromList(encoded ?? <int>[]);
   }
 
   static int _naturalCompare(String a, String b) {
