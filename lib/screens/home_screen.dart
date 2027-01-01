@@ -47,15 +47,15 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => loading = true);
     try {
       final chs = ZipService.extract(f.bytes!);
+      if (!mounted) return;
       setState(() {
         chapters = chs;
         fileName = f.name;
         loading = false;
       });
-      if (chs.isEmpty) {
-        _snack('لم يُعثر على فصول نصية في الملف');
-      }
+      if (chs.isEmpty) _snack('لم يُعثر على فصول نصية في الملف');
     } catch (e) {
+      if (!mounted) return;
       setState(() => loading = false);
       _snack('فشل قراءة ZIP: $e');
     }
@@ -110,22 +110,24 @@ class _HomeScreenState extends State<HomeScreen> {
         await Future.delayed(const Duration(milliseconds: 300));
       }
       if (stopped) break;
+      if (!mounted) return;
       setState(() => ch.status = ChapterStatus.translating);
       try {
         await _translateChapter(ch);
-        if (!stopped) {
-          setState(() {
-            ch.status = ChapterStatus.done;
-            doneCount++;
-            progress = doneCount / targetCount;
-          });
-        }
+        if (stopped) break;
+        if (!mounted) return;
+        setState(() {
+          ch.status = ChapterStatus.done;
+          doneCount++;
+          progress = targetCount == 0 ? 0 : doneCount / targetCount;
+        });
       } catch (e) {
+        if (!mounted) return;
         setState(() {
           ch.status = ChapterStatus.error;
           ch.translated = 'خطأ: $e';
           doneCount++;
-          progress = doneCount / targetCount;
+          progress = targetCount == 0 ? 0 : doneCount / targetCount;
         });
       }
     }
@@ -156,6 +158,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _translateFirst(int n) {
+    for (final c in chapters) c.selected = false;
     final sel = chapters.take(n).toList();
     for (final c in sel) c.selected = true;
     _run(sel);

@@ -20,9 +20,9 @@ class ZipService {
     for (final f in files) {
       String content;
       try {
-        content = utf8.decode(f.content as List<int>, allowMalformed: true);
+        content = utf8.decode(f.content, allowMalformed: true);
       } catch (_) {
-        content = latin1.decode(f.content as List<int>);
+        content = latin1.decode(f.content);
       }
       // strip html tags lightly
       if (f.name.toLowerCase().endsWith('.html') ||

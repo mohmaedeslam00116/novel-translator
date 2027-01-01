@@ -19,7 +19,13 @@ class TranslatorService {
             .post(uri, headers: headers, body: jsonEncode(body))
             .timeout(const Duration(seconds: 120));
         if (resp.statusCode == 200) {
-          final j = jsonDecode(resp.body) as Map<String, dynamic>;
+          dynamic j;
+          try {
+            j = jsonDecode(resp.body);
+          } catch (_) {
+            throw Exception('استجابة غير صالحة');
+          }
+          if (j is! Map<String, dynamic>) throw Exception('استجابة غير متوقعة');
           final out = j['translated_text'] ?? j['translation'] ?? j['text'];
           if (out is! String) throw Exception('استجابة غير متوقعة');
           return out;
@@ -49,11 +55,13 @@ class TranslatorService {
         buf.clear();
       }
       if (p.length > maxChars) {
-        // hard split
+        // hard split on word boundary
         var remaining = p;
         while (remaining.length > maxChars) {
-          result.add(remaining.substring(0, maxChars));
-          remaining = remaining.substring(maxChars);
+          var cut = remaining.lastIndexOf(' ', maxChars);
+          if (cut < maxChars ~/ 2) cut = maxChars;
+          result.add(remaining.substring(0, cut).trim());
+          remaining = remaining.substring(cut).trim();
         }
         if (remaining.trim().isNotEmpty) buf.write(remaining);
       } else {
