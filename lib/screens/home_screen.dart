@@ -110,6 +110,8 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() => scraping = false);
       _snack('فشل الجلب: $e');
     }
+  }
+
   void _snack(String m) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
