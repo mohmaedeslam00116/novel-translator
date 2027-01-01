@@ -33,7 +33,7 @@ jobs:
       - name: Apply Android permissions and settings
         run: |
           python3 - <<'PY'
-          import re
+          import os
           # AndroidManifest: add INTERNET permission
           manifest = 'android/app/src/main/AndroidManifest.xml'
           s = open(manifest).read()
@@ -41,22 +41,59 @@ jobs:
               s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
           open(manifest, 'w').write(s)
 
-          # build.gradle.kts: versionCode from GITHUB_RUN_NUMBER + release signing
-          gradle = 'android/app/build.gradle.kts'
-          g = open(gradle).read()
-          g = g.replace(
-              'versionCode = flutter.versionCode',
-              'versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: flutter.versionCode)')
+          # Detect gradle file (Kotlin DSL or Groovy)
+          gradle_path = None
+          for cand in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
+              if os.path.exists(cand):
+                  gradle_path = cand
+                  break
+          assert gradle_path, 'no app build.gradle found'
+          kts = gradle_path.endswith('.kts')
+
+          g = open(gradle_path).read()
+
+          # versionCode from GITHUB_RUN_NUMBER
+          old_vc = 'versionCode = flutter.versionCode'
+          new_vc = ('versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: flutter.versionCode)'
+                    if kts else
+                    'versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toInteger() ?: flutter.versionCode)')
+          g = g.replace(old_vc, new_vc)
+
+          # signingConfigs block
           if 'signingConfigs {' not in g:
-              g = g.replace(
-                  '    buildTypes {',
-                  '    signingConfigs {\n        create("release") {\n            val ks = System.getenv("KEYSTORE_PATH")\n            if (ks != null) {\n                storeFile = file(ks)\n                storePassword = System.getenv("STORE_PASSWORD") ?: "android"\n                keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"\n                keyPassword = System.getenv("KEY_PASSWORD") ?: "android"\n            }\n        }\n    }\n\n    buildTypes {',
-                  1)
+              if kts:
+                  block = ('    signingConfigs {\n'
+                           '        create("release") {\n'
+                           '            val ks = System.getenv("KEYSTORE_PATH")\n'
+                           '            if (ks != null) {\n'
+                           '                storeFile = file(ks)\n'
+                           '                storePassword = System.getenv("STORE_PASSWORD") ?: "android"\n'
+                           '                keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"\n'
+                           '                keyPassword = System.getenv("KEY_PASSWORD") ?: "android"\n'
+                           '            }\n'
+                           '        }\n'
+                           '    }\n\n')
+              else:
+                  block = ('    signingConfigs {\n'
+                           '        release {\n'
+                           '            def ks = System.getenv("KEYSTORE_PATH")\n'
+                           '            if (ks != null) {\n'
+                           '                storeFile file(ks)\n'
+                           '                storePassword System.getenv("STORE_PASSWORD") ?: "android"\n'
+                           '                keyAlias System.getenv("KEY_ALIAS") ?: "androiddebugkey"\n'
+                           '                keyPassword System.getenv("KEY_PASSWORD") ?: "android"\n'
+                           '            }\n'
+                           '        }\n'
+                           '    }\n\n')
+              g = g.replace('    buildTypes {', block + '    buildTypes {', 1)
+
+          # release signingConfig
           g = g.replace(
               '            signingConfig = signingConfigs.debug',
-              '            signingConfig = if (System.getenv("KEYSTORE_PATH") != null) {\n                signingConfigs.getByName("release")\n            } else {\n                signingConfigs.debug\n            }')
-          open(gradle, 'w').write(g)
-          print('patched')
+              '            signingConfig = if (System.getenv("KEYSTORE_PATH") != null) signingConfigs.release else signingConfigs.debug')
+
+          open(gradle_path, 'w').write(g)
+          print('patched', gradle_path)
           PY
 
       - name: Setup Unified Signing Key
