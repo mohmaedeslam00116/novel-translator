@@ -52,7 +52,8 @@ class ZipService {
     for (final c in chapters) {
       final text = c.translated.isNotEmpty ? c.translated : c.original;
       final name = c.path;
-      archive.addFile(ArchiveFile(name, text.length, utf8.encode(text)));
+      final bytes = utf8.encode(text);
+      archive.addFile(ArchiveFile(name, bytes.length, bytes));
     }
     final encoded = ZipEncoder().encode(archive);
     return Uint8List.fromList(encoded ?? <int>[]);

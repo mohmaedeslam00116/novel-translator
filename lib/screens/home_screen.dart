@@ -37,7 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    settings.load().then((_) => setState(() {}));
+    settings.load().then((_) { if (mounted) setState(() {}); });
   }
 
   Future<void> _openZip() async {
@@ -118,6 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _translateChapter(Chapter ch) async {
+    if (ch.original.trim().isEmpty) throw Exception('لا يوجد نص للترجمة');
     final chunks = translator.chunk(ch.original, settings.chunkSize);
     final out = StringBuffer();
     for (final c in chunks) {
@@ -182,10 +183,12 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
     }
-    setState(() {
-      running = false;
-      progress = targetCount == 0 ? 0 : doneCount / targetCount;
-    });
+    if (mounted) {
+      setState(() {
+        running = false;
+        progress = targetCount == 0 ? 0 : doneCount / targetCount;
+      });
+    }
     if (stopped) _snack('تم الإيقاف');
   }
 

@@ -18,7 +18,7 @@ class TranslatorService {
     final uri = Uri.parse('$_baseUrl/chat/completions');
     final headers = <String, String>{
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer $apiKey',
+      'Authorization': 'Bearer ' + apiKey,
     };
     final langName = _langName(target);
     final prompt =
@@ -56,12 +56,17 @@ class TranslatorService {
         if (resp.statusCode == 402) {
           throw Exception('انتهت الرموز (402). يرجى شحن الرصيد.');
         }
+        if (resp.statusCode == 400) {
+          throw Exception('طلب غير صالح (400): ${resp.body}');
+        }
         if (resp.statusCode == 429 || resp.statusCode >= 500) {
           await Future.delayed(Duration(seconds: 2 * (attempt + 1)));
           continue;
         }
         throw Exception('HTTP ${resp.statusCode}: ${resp.body}');
       } catch (e) {
+        final msg = e.toString();
+        if (msg.contains('401') || msg.contains('402') || msg.contains('400')) rethrow;
         if (attempt == 2) rethrow;
         await Future.delayed(Duration(seconds: 2 * (attempt + 1)));
       }

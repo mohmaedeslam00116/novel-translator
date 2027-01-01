@@ -18,7 +18,8 @@ class EpubService {
     <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
   </rootfiles>
 </container>''';
-    archive.addFile(ArchiveFile('META-INF/container.xml', containerXml.length, utf8.encode(containerXml)));
+    final containerBytes = utf8.encode(containerXml);
+    archive.addFile(ArchiveFile('META-INF/container.xml', containerBytes.length, containerBytes));
 
     // Build chapter files
     final chapterFiles = <String>[];
@@ -28,20 +29,24 @@ class EpubService {
       final fileName = 'chapter_${i + 1}.xhtml';
       chapterFiles.add(fileName);
       final xhtml = _chapterXhtml(ch.title, text);
-      archive.addFile(ArchiveFile('OEBPS/$fileName', xhtml.length, utf8.encode(xhtml)));
+      final xhtmlBytes = utf8.encode(xhtml);
+      archive.addFile(ArchiveFile('OEBPS/$fileName', xhtmlBytes.length, xhtmlBytes));
     }
 
     // nav.xhtml (EPUB3)
     final nav = _navXhtml(title, chapters);
-    archive.addFile(ArchiveFile('OEBPS/nav.xhtml', nav.length, utf8.encode(nav)));
+    final navBytes = utf8.encode(nav);
+    archive.addFile(ArchiveFile('OEBPS/nav.xhtml', navBytes.length, navBytes));
 
     // content.opf
     final opf = _opf(title, chapterFiles);
-    archive.addFile(ArchiveFile('OEBPS/content.opf', opf.length, utf8.encode(opf)));
+    final opfBytes = utf8.encode(opf);
+    archive.addFile(ArchiveFile('OEBPS/content.opf', opfBytes.length, opfBytes));
 
     // ncx (EPUB2 compat)
     final ncx = _ncx(title, chapters);
-    archive.addFile(ArchiveFile('OEBPS/toc.ncx', ncx.length, utf8.encode(ncx)));
+    final ncxBytes = utf8.encode(ncx);
+    archive.addFile(ArchiveFile('OEBPS/toc.ncx', ncxBytes.length, ncxBytes));
 
     final encoded = ZipEncoder().encode(archive);
     return Uint8List.fromList(encoded ?? <int>[]);
