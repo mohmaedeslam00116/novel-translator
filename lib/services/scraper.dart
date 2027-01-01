@@ -18,6 +18,34 @@ class ScraperService {
   /// Fetch chapter list for a novel URL. Returns list of {title, url}.
   static Future<List<Map<String, String>>> fetchChapterList(String novelUrl) async {
     final site = detectSite(novelUrl);
+    // NovelFull paginates chapter list with ?page=N
+    if (site == 'novelfull') {
+      final all = <Map<String, String>>[];
+      final seen = <String>{};
+      var page = 1;
+      while (true) {
+        final pageUrl = page == 1 ? novelUrl : '$novelUrl?page=$page';
+        final res = await _get(pageUrl);
+        if (res.statusCode != 200) break;
+        final doc = html_parser.parse(res.body);
+        final chs = _novelFullChapters(doc, novelUrl);
+        var added = 0;
+        for (final c in chs) {
+          if (seen.contains(c['url'])) continue;
+          seen.add(c['url']!);
+          all.add(c);
+          added++;
+        }
+        if (added == 0) break;
+        // check next page link
+        final hasNext = doc.querySelector('a[href*="page=${page + 1}"]') != null;
+        if (!hasNext) break;
+        page++;
+        if (page > 200) break;
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+      return all;
+    }
     final res = await _get(novelUrl);
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
     final doc = html_parser.parse(res.body);
@@ -29,8 +57,6 @@ class ScraperService {
         return _ao3Chapters(doc, novelUrl);
       case 'scribblehub':
         return _scribbleHubChapters(doc, novelUrl);
-      case 'novelfull':
-        return _novelFullChapters(doc, novelUrl);
       case 'freewebnovel':
         return _freeWebNovelChapters(doc, novelUrl);
       default:
@@ -129,13 +155,18 @@ class ScraperService {
   }
 
   static List<Map<String, String>> _novelFullChapters(dynamic doc, String base) {
-    final links = doc.querySelectorAll('ul.list-chapter li a');
+    final links = doc.querySelectorAll('ul#idData li a.con, ul.ul-list5 li a.con');
     final result = <Map<String, String>>[];
+    final seen = <String>{};
     for (final a in links) {
       final href = a.attributes['href'];
-      final title = a.text.trim();
-      if (href == null || title.isEmpty) continue;
-      result.add({'title': title, 'url': _abs(base, href)});
+      if (href == null) continue;
+      final title = (a.attributes['title'] ?? a.text).trim();
+      if (title.isEmpty) continue;
+      final url = _abs(base, href);
+      if (seen.contains(url)) continue;
+      seen.add(url);
+      result.add({'title': title, 'url': url});
     }
     return result;
   }
@@ -183,9 +214,9 @@ class ScraperService {
   }
 
   static String _novelFullText(dynamic doc) {
-    final el = doc.querySelector('div#chapter-content');
+    final el = doc.querySelector('div#chapter-content, div.chapter-c');
     if (el == null) return '';
-    for (final e in el.querySelectorAll('h3, h2, .adsbygoogle, script, ins, .ads, .ads-holder')) {
+    for (final e in el.querySelectorAll('script, style, .adsbygoogle, ins, .ads, .ads-holder, .chapter-report-card')) {
       e.remove();
     }
     return el.text.trim();
