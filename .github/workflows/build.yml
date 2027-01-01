@@ -1,0 +1,82 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+
+      - name: Flutter create android platform
+        run: flutter create --platforms=android .
+
+      - name: Remove test directory
+        run: rm -rf test
+
+      - name: Apply Android permissions and settings
+        run: |
+          python3 - <<'PY'
+          import re
+          # AndroidManifest: add INTERNET permission
+          manifest = 'android/app/src/main/AndroidManifest.xml'
+          s = open(manifest).read()
+          if 'android.permission.INTERNET' not in s:
+              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          open(manifest, 'w').write(s)
+
+          # build.gradle.kts: versionCode from GITHUB_RUN_NUMBER + release signing
+          gradle = 'android/app/build.gradle.kts'
+          g = open(gradle).read()
+          g = g.replace(
+              'versionCode = flutter.versionCode',
+              'versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: flutter.versionCode)')
+          if 'signingConfigs {' not in g:
+              g = g.replace(
+                  '    buildTypes {',
+                  '    signingConfigs {\n        create("release") {\n            val ks = System.getenv("KEYSTORE_PATH")\n            if (ks != null) {\n                storeFile = file(ks)\n                storePassword = System.getenv("STORE_PASSWORD") ?: "android"\n                keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"\n                keyPassword = System.getenv("KEY_PASSWORD") ?: "android"\n            }\n        }\n    }\n\n    buildTypes {',
+                  1)
+          g = g.replace(
+              '            signingConfig = signingConfigs.debug',
+              '            signingConfig = if (System.getenv("KEYSTORE_PATH") != null) {\n                signingConfigs.getByName("release")\n            } else {\n                signingConfigs.debug\n            }')
+          open(gradle, 'w').write(g)
+          print('patched')
+          PY
+
+      - name: Setup Unified Signing Key
+        run: |
+          if [ -n "${{ secrets.SIGNING_KEY_BASE64 }}" ]; then
+            echo "${{ secrets.SIGNING_KEY_BASE64 }}" | base64 -d > ~/.android/debug.keystore
+            echo "KEYSTORE_PATH=$HOME/.android/debug.keystore" >> $GITHUB_ENV
+            echo "STORE_PASSWORD=android" >> $GITHUB_ENV
+            echo "KEY_ALIAS=androiddebugkey" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=android" >> $GITHUB_ENV
+          fi
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: build/app/outputs/flutter-apk/*.apk
