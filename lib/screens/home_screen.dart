@@ -90,10 +90,13 @@ class _HomeScreenState extends State<HomeScreen> {
         final item = list[i];
         try {
           final text = await ScraperService.fetchChapterText(item['url']!);
-          chs.add(Chapter(path: item['url']!, title: item['title']!, original: text));
+          if (text.trim().isNotEmpty) {
+            chs.add(Chapter(path: item['url']!, title: item['title']!, original: text));
+          }
         } catch (e) {
           chs.add(Chapter(path: item['url']!, title: item['title']!, original: ''));
         }
+        await Future.delayed(const Duration(milliseconds: 400));
         setState(() {
           chapters = List.of(chs);
           fileName = url;

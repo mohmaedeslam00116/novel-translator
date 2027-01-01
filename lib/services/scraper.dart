@@ -18,39 +18,66 @@ class ScraperService {
   /// Fetch chapter list for a novel URL. Returns list of {title, url}.
   static Future<List<Map<String, String>>> fetchChapterList(String novelUrl) async {
     final site = detectSite(novelUrl);
-    final res = await http.get(Uri.parse(novelUrl), headers: _headers);
+    final res = await _get(novelUrl);
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
     final doc = html_parser.parse(res.body);
 
     switch (site) {
       case 'royalroad':
         return _royalRoadChapters(doc, novelUrl);
+      case 'ao3':
+        return _ao3Chapters(doc, novelUrl);
       case 'scribblehub':
         return _scribbleHubChapters(doc, novelUrl);
       case 'novelfull':
         return _novelFullChapters(doc, novelUrl);
+      case 'freewebnovel':
+        return _freeWebNovelChapters(doc, novelUrl);
       default:
         return _genericChapters(doc, novelUrl);
     }
   }
 
-  /// Fetch a single chapter's text.
   static Future<String> fetchChapterText(String chapterUrl) async {
     final site = detectSite(chapterUrl);
-    final res = await http.get(Uri.parse(chapterUrl), headers: _headers);
+    final res = await _get(chapterUrl);
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
     final doc = html_parser.parse(res.body);
 
+    String text;
     switch (site) {
       case 'royalroad':
-        return _royalRoadText(doc);
+        text = _royalRoadText(doc);
+        break;
+      case 'ao3':
+        text = _ao3Text(doc);
+        break;
       case 'scribblehub':
-        return _scribbleHubText(doc);
+        text = _scribbleHubText(doc);
+        break;
       case 'novelfull':
-        return _novelFullText(doc);
+        text = _novelFullText(doc);
+        break;
+      case 'freewebnovel':
+        text = _freeWebNovelText(doc);
+        break;
       default:
-        return _genericText(doc);
+        text = _genericText(doc);
     }
+    return text.trim();
+  }
+
+  static Future<http.Response> _get(String url) async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final res = await http.get(Uri.parse(url), headers: _headers);
+      if (res.statusCode == 200) return res;
+      if (res.statusCode == 429 || res.statusCode >= 500) {
+        await Future.delayed(Duration(seconds: 2 * (attempt + 1)));
+        continue;
+      }
+      return res;
+    }
+    throw Exception('فشل الجلب: $url');
   }
 
   static const _headers = {
@@ -111,6 +138,48 @@ class ScraperService {
       result.add({'title': title, 'url': _abs(base, href)});
     }
     return result;
+  }
+
+  static List<Map<String, String>> _ao3Chapters(dynamic doc, String base) {
+    final links = doc.querySelectorAll('#chapters .chapter .title a, .chapter .title a, a[href*="/chapters/"]');
+    final result = <Map<String, String>>[];
+    final seen = <String>{};
+    for (final a in links) {
+      final href = a.attributes['href'];
+      final title = a.text.trim();
+      if (href == null || title.isEmpty) continue;
+      final url = _abs(base, href);
+      if (seen.contains(url)) continue;
+      seen.add(url);
+      result.add({'title': title, 'url': url});
+    }
+    return result;
+  }
+
+  static String _ao3Text(dynamic doc) {
+    final els = doc.querySelectorAll('#chapters .userstuff, div.userstuff');
+    if (els.isEmpty) return '';
+    return els.map((e) => e.text.trim()).join('\n\n');
+  }
+
+  static List<Map<String, String>> _freeWebNovelChapters(dynamic doc, String base) {
+    final links = doc.querySelectorAll('ul.list-chapter li a, #list-chapter a');
+    final result = <Map<String, String>>[];
+    for (final a in links) {
+      final href = a.attributes['href'];
+      final title = a.text.trim();
+      if (href == null || title.isEmpty) continue;
+      result.add({'title': title, 'url': _abs(base, href)});
+    }
+    return result;
+  }
+
+  static String _freeWebNovelText(dynamic doc) {
+    final el = doc.querySelector('#article');
+    if (el == null) return '';
+    final ps = el.querySelectorAll('p');
+    if (ps.isNotEmpty) return ps.map((e) => e.text.trim()).join('\n\n');
+    return el.text.trim();
   }
 
   static String _novelFullText(dynamic doc) {
