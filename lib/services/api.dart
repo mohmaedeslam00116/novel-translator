@@ -2,36 +2,59 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class TranslatorService {
+  static const String _baseUrl = 'https://www.freeai.com/api/v1';
+  static const String _defaultModel = 'auto/coding:free';
+
   Future<String> translateChunk(
     String text, {
     required String target,
     required String source,
     String apiKey = '',
+    String model = _defaultModel,
   }) async {
-    final uri = Uri.parse('https://api.free.ai/v1/translate/');
-    final headers = <String, String>{'Content-Type': 'application/json'};
-    if (apiKey.isNotEmpty) headers['Authorization'] = 'Bearer $apiKey';
-    final body = <String, dynamic>{'text': text, 'target': target};
-    if (source != 'auto' && source.isNotEmpty) body['source'] = source;
+    if (apiKey.isEmpty) {
+      throw Exception('مفتاح API مطلوب. أدخله في الإعدادات.');
+    }
+    final uri = Uri.parse('$_baseUrl/chat/completions');
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $apiKey',
+    };
+    final langName = _langName(target);
+    final prompt =
+        'Translate the following text to $langName. Output ONLY the translation, no explanations, no quotes.\n\n$text';
+    final body = <String, dynamic>{
+      'model': model,
+      'messages': [
+        {'role': 'user', 'content': prompt},
+      ],
+      'max_tokens': 4096,
+      'stream': false,
+    };
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
         final resp = await http
             .post(uri, headers: headers, body: jsonEncode(body))
-            .timeout(const Duration(seconds: 120));
+            .timeout(const Duration(seconds: 180));
         if (resp.statusCode == 200) {
-          dynamic j;
-          try {
-            j = jsonDecode(resp.body);
-          } catch (_) {
-            throw Exception('استجابة غير صالحة');
-          }
+          final j = jsonDecode(resp.body);
           if (j is! Map<String, dynamic>) throw Exception('استجابة غير متوقعة');
-          final out = j['translated_text'] ?? j['translation'] ?? j['text'];
-          if (out is! String) throw Exception('استجابة غير متوقعة');
-          return out;
+          final choices = j['choices'];
+          if (choices is! List || choices.isEmpty) {
+            throw Exception('استجابة غير متوقعة');
+          }
+          final msg = choices[0]['message'];
+          final out = (msg is Map) ? msg['content'] : null;
+          if (out is! String || out.trim().isEmpty) {
+            throw Exception('استجابة غير متوقعة');
+          }
+          return out.trim();
+        }
+        if (resp.statusCode == 401) {
+          throw Exception('مفتاح API غير صالح (401).');
         }
         if (resp.statusCode == 402) {
-          throw Exception('انتهت الرموز (402). يرجى شحن الرصيد أو انتظار إعادة التعيين.');
+          throw Exception('انتهت الرموز (402). يرجى شحن الرصيد.');
         }
         if (resp.statusCode == 429 || resp.statusCode >= 500) {
           await Future.delayed(Duration(seconds: 2 * (attempt + 1)));
@@ -58,7 +81,6 @@ class TranslatorService {
         buf.clear();
       }
       if (p.length > maxChars) {
-        // hard split on word boundary
         var remaining = p;
         while (remaining.length > maxChars) {
           var cut = remaining.lastIndexOf(' ', maxChars);
@@ -75,5 +97,26 @@ class TranslatorService {
     if (buf.toString().trim().isNotEmpty) result.add(buf.toString().trim());
     if (result.isEmpty && text.trim().isNotEmpty) result.add(text.trim());
     return result;
+  }
+
+  static String _langName(String code) {
+    const names = {
+      'ar': 'Arabic',
+      'en': 'English',
+      'zh': 'Chinese',
+      'ja': 'Japanese',
+      'ko': 'Korean',
+      'ru': 'Russian',
+      'es': 'Spanish',
+      'fr': 'French',
+      'de': 'German',
+      'tr': 'Turkish',
+      'id': 'Indonesian',
+      'vi': 'Vietnamese',
+      'th': 'Thai',
+      'pt': 'Portuguese',
+      'it': 'Italian',
+    };
+    return names[code] ?? code;
   }
 }

@@ -74,7 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             controller: _keyCtrl,
             obscureText: true,
             decoration: const InputDecoration(
-              labelText: 'مفتاح API (اختياري)',
+              labelText: 'مفتاح API (مطلوب)',
               hintText: 'sk-free-...',
               border: OutlineInputBorder(),
             ),
