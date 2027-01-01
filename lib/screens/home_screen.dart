@@ -5,6 +5,8 @@ import '../models/chapter.dart';
 import '../services/api.dart';
 import '../services/settings.dart';
 import '../services/epub_io.dart';
+import '../services/zip_io.dart';
+import '../services/scraper.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -28,6 +30,9 @@ class _HomeScreenState extends State<HomeScreen> {
   int doneCount = 0;
   int targetCount = 0;
   final TextEditingController _firstCtrl = TextEditingController(text: '5');
+  final TextEditingController _urlCtrl = TextEditingController();
+  bool scraping = false;
+  double scrapeProgress = 0;
 
   @override
   void initState() {
@@ -61,7 +66,48 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _snack(String m) {
+  Future<void> _scrape() async {
+    final url = _urlCtrl.text.trim();
+    if (url.isEmpty) {
+      _snack('أدخل رابط الرواية');
+      return;
+    }
+    setState(() {
+      scraping = true;
+      scrapeProgress = 0;
+      chapters = [];
+    });
+    try {
+      final list = await ScraperService.fetchChapterList(url);
+      if (list.isEmpty) {
+        _snack('لم يُعثر على فصول');
+        setState(() => scraping = false);
+        return;
+      }
+      final chs = <Chapter>[];
+      for (var i = 0; i < list.length; i++) {
+        if (!mounted) return;
+        final item = list[i];
+        try {
+          final text = await ScraperService.fetchChapterText(item['url']!);
+          chs.add(Chapter(path: item['url']!, title: item['title']!, original: text));
+        } catch (e) {
+          chs.add(Chapter(path: item['url']!, title: item['title']!, original: ''));
+        }
+        setState(() {
+          chapters = List.of(chs);
+          fileName = url;
+          scrapeProgress = (i + 1) / list.length;
+        });
+      }
+      setState(() => scraping = false);
+      _snack('تم جلب ${chs.length} فصل');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => scraping = false);
+      _snack('فشل الجلب: $e');
+    }
+  }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
@@ -184,6 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _firstCtrl.dispose();
+    _urlCtrl.dispose();
     super.dispose();
   }
 
@@ -219,19 +266,40 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _emptyView() {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.menu_book, size: 72, color: Colors.grey),
-          const SizedBox(height: 16),
-          const Text('افتح ملف ZIP يحتوي فصول الرواية'),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _openZip,
-            icon: const Icon(Icons.folder_open),
-            label: const Text('فتح ZIP'),
-          ),
-        ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.menu_book, size: 72, color: Colors.grey),
+            const SizedBox(height: 16),
+            const Text('افتح ملف ZIP أو أدخل رابط رواية'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _urlCtrl,
+              decoration: const InputDecoration(
+                labelText: 'رابط الرواية',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: scraping ? null : _scrape,
+              icon: const Icon(Icons.download),
+              label: Text(scraping ? 'جارٍ الجلب...' : 'جلب الفصول'),
+            ),
+            if (scraping) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: scrapeProgress),
+            ],
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _openZip,
+              icon: const Icon(Icons.folder_open),
+              label: const Text('فتح ZIP'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -239,6 +307,33 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _listView(List<Chapter> selected) {
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _urlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'رابط رواية (جلب)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: scraping ? null : _scrape,
+                child: Text(scraping ? '...' : 'جلب'),
+              ),
+            ],
+          ),
+        ),
+        if (scraping)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: LinearProgressIndicator(value: scrapeProgress),
+          ),
         Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
