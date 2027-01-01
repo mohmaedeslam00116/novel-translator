@@ -30,6 +30,9 @@ class TranslatorService {
           if (out is! String) throw Exception('استجابة غير متوقعة');
           return out;
         }
+        if (resp.statusCode == 402) {
+          throw Exception('انتهت الرموز (402). يرجى شحن الرصيد أو انتظار إعادة التعيين.');
+        }
         if (resp.statusCode == 429 || resp.statusCode >= 500) {
           await Future.delayed(Duration(seconds: 2 * (attempt + 1)));
           continue;
