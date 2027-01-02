@@ -18,9 +18,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
-class SearchViewModelHolder
-
-@AndroidEntryPoint
 class SearchFragment : Fragment() {
     private var _b: com.novelscraper.app.databinding.FragmentSearchBinding? = null
     private val b get() = _b!!
