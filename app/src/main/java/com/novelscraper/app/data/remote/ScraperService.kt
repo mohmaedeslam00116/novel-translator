@@ -140,6 +140,7 @@ class ScraperService(
             ?: selectAll(d.body(), NovelSelectors.genreSelectors).map { it.text().trim() }.filter { it.isNotBlank() }.distinct()
         val desc = d.selectFirst(".desc-text")?.text()?.trim()
             ?: firstText(d.body(), NovelSelectors.descSelectors)
+        val rating = ""
         val chaptersCount = d.select(".list-chapter li, .chapter-list li").size
         Novel(
             url = url,
