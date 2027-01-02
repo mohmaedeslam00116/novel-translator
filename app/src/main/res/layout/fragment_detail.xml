@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+        <ImageView android:id="@+id/cover" android:layout_width="120dp" android:layout_height="160dp" android:scaleType="centerCrop" />
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:textSize="18sp" android:paddingTop="8dp" />
+        <TextView android:id="@+id/author" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/genres" android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/desc" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" />
+        <Button android:id="@+id/favBtn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Favorite" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/chapters" android:textStyle="bold" android:paddingTop="12dp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/chaptersRecycler" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+        <Button android:id="@+id/loadMoreChapters" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Load more" />
+    </LinearLayout>
+</ScrollView>
